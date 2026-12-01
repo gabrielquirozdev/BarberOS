@@ -3,6 +3,7 @@ import cors from "cors";
 import { prisma } from "./shared/db/connection";
 import { env } from "./config/env";
 import rutasUsuarios from "./modules/users/users.routes";
+import rutasServicios from "./modules/services/services.routes";
 
 
 const app = express(); 
@@ -14,6 +15,7 @@ const app = express();
 // Temporal: requiere autenticación y autorización antes de habilitarse fuera de desarrollo local.
 if (env.NODE_ENV === "development") {
   app.use("/api/users", rutasUsuarios);
+  app.use("/api/services", rutasServicios);
 }
 
 // Health check endpoint
