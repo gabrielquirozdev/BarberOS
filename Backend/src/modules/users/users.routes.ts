@@ -1,4 +1,7 @@
 import { json, Router } from "express";
+import { autenticar } from "../../shared/middleware/auth.middleware";
+import { requerirRol } from "../../shared/middleware/requireRole.middleware";
+
 import {
   actualizarUsuario,
   crearUsuario,
@@ -10,7 +13,7 @@ import {
 
 const rutasUsuarios = Router();
 
-rutasUsuarios.use(json({ limit: "16kb" }));
+rutasUsuarios.use(autenticar, requerirRol("ADMIN"), json({ limit: "16kb" }));
 rutasUsuarios.get("/", listarUsuarios);
 rutasUsuarios.get("/:id", obtenerUsuario);
 rutasUsuarios.post("/", crearUsuario);
