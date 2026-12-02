@@ -1,4 +1,7 @@
 import { json, Router } from "express";
+import { autenticar } from "../../shared/middleware/auth.middleware";
+import { requerirRol } from "../../shared/middleware/requireRole.middleware";
+
 import {
   actualizarServicio,
   crearServicio,
@@ -10,9 +13,9 @@ import {
 
 const rutasServicios = Router();
 
-rutasServicios.use(json({ limit: "16kb" }));
 rutasServicios.get("/", listarServicios);
 rutasServicios.get("/:id", obtenerServicio);
+rutasServicios.use(autenticar, requerirRol("ADMIN"), json({ limit: "16kb" }));
 rutasServicios.post("/", crearServicio);
 rutasServicios.patch("/:id", actualizarServicio);
 rutasServicios.delete("/:id", desactivarServicio);

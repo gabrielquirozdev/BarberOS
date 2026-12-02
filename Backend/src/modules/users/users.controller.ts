@@ -1,6 +1,7 @@
 import type { ErrorRequestHandler, Request, Response } from "express";
 import { manejarErrores } from "../../shared/middleware/errorHandler.middleware";
 import * as servicioUsuarios from "./users.service";
+import { ErrorAutenticacion } from "../auth/auth.errors";
 import {
   esquemaActualizarUsuario,
   esquemaCrearUsuario,
@@ -36,6 +37,9 @@ export async function actualizarUsuario(solicitud: Request, respuesta: Response)
 
 export async function desactivarUsuario(solicitud: Request, respuesta: Response) {
   const { id } = esquemaIdUsuario.parse(solicitud.params, opcionesValidacion);
+  if (solicitud.user?.id === id) {
+    throw new ErrorAutenticacion("AUTODESACTIVACION_NO_PERMITIDA", 409, "No podés desactivar tu propia cuenta.");
+  }
   await servicioUsuarios.desactivarUsuario(id);
   respuesta.status(204).end();
 }

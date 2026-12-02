@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const { Client } = require("pg");
 require("dotenv").config({ quiet: true });
+const { crearCuentaPrueba, iniciarSesionPrueba, desactivarCuentaPrueba } = require("./helpers/auth-fixtures.cjs");
 
 // Ejecutar desde Backend con el servidor local iniciado:
 // $env:BARBEROS_INTEGRATION="1"; node --test tests/services.integration.test.cjs
@@ -18,6 +19,8 @@ test("CRUD de servicios y regresión de usuarios contra la base local",
     const base = "http://127.0.0.1:3000";
     const password = crypto.randomBytes(24).toString("base64url");
     let requests = 0;
+    let administrador;
+    let tokenAdmin;
 
     function sinCredenciales(value) {
       if (value && typeof value === "object") {
@@ -28,10 +31,10 @@ test("CRUD de servicios y regresión de usuarios contra la base local",
       }
     }
 
-    async function http(label, method, path, body, expected, raw = false, contentType = "application/json") {
+    async function http(label, method, path, body, expected, raw = false, contentType = "application/json", authenticated = true) {
       const response = await fetch(base + path, {
         method,
-        headers: body === undefined ? {} : { "Content-Type": contentType },
+        headers: { ...(body === undefined ? {} : { "Content-Type": contentType }), ...(tokenAdmin && authenticated ? { Authorization: "Bearer " + tokenAdmin } : {}) },
         body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
         signal: AbortSignal.timeout(10_000),
       });
@@ -47,6 +50,8 @@ test("CRUD de servicios y regresión de usuarios contra la base local",
 
     try {
       await db.connect();
+      administrador = await crearCuentaPrueba(db, "ADMIN");
+      tokenAdmin = await iniciarSesionPrueba(administrador);
       const beforeServices = (await db.query("SELECT * FROM services ORDER BY id")).rows;
       const beforeUsers = (await db.query("SELECT * FROM users ORDER BY id")).rows;
       const beforeRoles = (await db.query("SELECT * FROM roles ORDER BY id")).rows;
@@ -103,6 +108,9 @@ test("CRUD de servicios y regresión de usuarios contra la base local",
       const created = await http("Crear servicio decimal", "POST", "/api/services",
         { ...valid, name: "  " + name + "  " }, 201);
       const id = created.data.datos.id;
+      await http("Servicio activo público por ID", "GET", "/api/services/" + id, undefined, 200, false, "application/json", false);
+      const catalogoPublico = await http("Catálogo activo sin token", "GET", "/api/services?limite=100", undefined, 200, false, "application/json", false);
+      assert.ok(catalogoPublico.data.datos.some((s) => s.id === id));
       assert.equal(created.data.datos.name, name);
       assert.equal(created.data.datos.price, "0.10");
       assert.equal(created.data.datos.active, true);
@@ -190,6 +198,6 @@ test("CRUD de servicios y regresión de usuarios contra la base local",
       console.log("Persistencia decimal exacta, bajas lógicas y datos preexistentes: OK");
       console.log("Datos nuevos conservados: 3 servicios y 1 usuario, todos desactivados");
     } finally {
-      await db.end();
+      try { if (administrador) await desactivarCuentaPrueba(db, administrador); } finally { await db.end(); }
     }
   });
