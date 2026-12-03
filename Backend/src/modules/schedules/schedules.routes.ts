@@ -1,0 +1,18 @@
+import { json, Router } from "express";
+import { autenticar } from "../../shared/middleware/auth.middleware";
+import { requerirRol } from "../../shared/middleware/requireRole.middleware";
+import { manejarErrores } from "../../shared/middleware/errorHandler.middleware";
+import * as c from "./schedules.controller";
+const rutas = Router();
+const admin = [autenticar, requerirRol("ADMIN")];
+const body = json({ limit: "16kb" });
+rutas.get("/me/schedule", autenticar, requerirRol("ADMIN", "BARBER"), c.propia);
+rutas.get("/:id/availability", c.disponibilidad);
+rutas.get("/:id/schedule", ...admin, c.agenda);
+rutas.put("/:id/schedule", ...admin, body, c.semana);
+rutas.get("/:id/blocks", ...admin, c.bloqueos);
+rutas.post("/:id/blocks", ...admin, body, c.crearBloqueo);
+rutas.patch("/:id/blocks/:blockId", ...admin, body, c.actualizarBloqueo);
+rutas.delete("/:id/blocks/:blockId", ...admin, c.desactivarBloqueo);
+rutas.use(manejarErrores);
+export default rutas;

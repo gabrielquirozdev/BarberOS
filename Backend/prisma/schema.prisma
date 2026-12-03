@@ -41,6 +41,8 @@ model User {
   roleId String @map("role_id") @db.Uuid
   role   Role   @relation(fields: [roleId], references: [id], onDelete: Restrict)
 
+  barberProfile BarberProfile?
+
   @@index([roleId])
   @@map("users")
 }
@@ -55,6 +57,84 @@ model Service {
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
+  barbers BarberService[]
+
   @@map("services")
 }
 
+
+enum ScheduleBlockKind {
+  BREAK
+  TIME_OFF
+  UNAVAILABLE
+}
+
+model BarberProfile {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  userId          String   @unique @map("user_id") @db.Uuid
+  displayName     String   @map("display_name") @db.VarChar(100)
+  bio             String?  @db.VarChar(500)
+  active          Boolean  @default(true)
+  scheduleVersion Int      @default(0) @map("schedule_version")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user      User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
+  services  BarberService[]
+  intervals WeeklyWorkInterval[]
+  blocks    ScheduleBlock[]
+
+  @@index([active])
+  @@map("barber_profiles")
+}
+
+model BarberService {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  barberId  String   @map("barber_id") @db.Uuid
+  serviceId String   @map("service_id") @db.Uuid
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  barber  BarberProfile @relation(fields: [barberId], references: [id], onDelete: Restrict)
+  service Service       @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+
+  @@unique([barberId, serviceId])
+  @@index([barberId, active])
+  @@index([serviceId])
+  @@map("barber_services")
+}
+
+model WeeklyWorkInterval {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  barberId    String   @map("barber_id") @db.Uuid
+  weekday     Int
+  startMinute Int      @map("start_minute")
+  endMinute   Int      @map("end_minute")
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  barber BarberProfile @relation(fields: [barberId], references: [id], onDelete: Restrict)
+
+  @@unique([barberId, weekday, startMinute, endMinute])
+  @@index([barberId, weekday, active])
+  @@map("weekly_work_intervals")
+}
+
+model ScheduleBlock {
+  id        String            @id @default(uuid(7)) @db.Uuid
+  barberId  String            @map("barber_id") @db.Uuid
+  startsAt  DateTime          @map("starts_at") @db.Timestamptz(3)
+  endsAt    DateTime          @map("ends_at") @db.Timestamptz(3)
+  kind      ScheduleBlockKind
+  reason    String?           @db.VarChar(500)
+  active    Boolean           @default(true)
+  createdAt DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  barber BarberProfile @relation(fields: [barberId], references: [id], onDelete: Restrict)
+
+  @@index([barberId, active, startsAt, endsAt])
+  @@map("schedule_blocks")
+}

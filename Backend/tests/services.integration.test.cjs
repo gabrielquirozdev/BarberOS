@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const { Client } = require("pg");
 require("dotenv").config({ quiet: true });
-const { crearCuentaPrueba, iniciarSesionPrueba, desactivarCuentaPrueba } = require("./helpers/auth-fixtures.cjs");
+const { baseUrl, crearCuentaPrueba, iniciarSesionPrueba, desactivarCuentaPrueba } = require("./helpers/auth-fixtures.cjs");
 
 // Ejecutar desde Backend con el servidor local iniciado:
 // $env:BARBEROS_INTEGRATION="1"; node --test tests/services.integration.test.cjs
@@ -16,7 +16,7 @@ test("CRUD de servicios y regresión de usuarios contra la base local",
     assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(url.hostname));
     assert.equal(process.env.NODE_ENV || "development", "development");
     const db = new Client({ connectionString: process.env.DATABASE_URL, connectionTimeoutMillis: 5000 });
-    const base = "http://127.0.0.1:3000";
+    const base = baseUrl;
     const password = crypto.randomBytes(24).toString("base64url");
     let requests = 0;
     let administrador;
