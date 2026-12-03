@@ -1,5 +1,8 @@
 const crypto = require("node:crypto");
 const { hash, argon2id } = require("argon2");
+const baseUrl = process.env.BARBEROS_TEST_BASE_URL || "http://127.0.0.1:3000";
+const destino = new URL(baseUrl);
+if (!["127.0.0.1", "localhost", "[::1]"].includes(destino.hostname) || destino.protocol !== "http:") throw new Error("Las pruebas requieren un servidor HTTP local");
 
 async function crearCuentaPrueba(db, roleName) {
   const role = (await db.query("SELECT id FROM roles WHERE name=$1", [roleName])).rows[0];
@@ -18,7 +21,7 @@ async function crearCuentaPrueba(db, roleName) {
 }
 
 async function iniciarSesionPrueba(cuenta) {
-  const r = await fetch("http://127.0.0.1:3000/api/auth/login", {
+  const r = await fetch(baseUrl + "/api/auth/login", {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email: cuenta.email, password: cuenta.password }),
     signal: AbortSignal.timeout(10000),
@@ -31,4 +34,4 @@ async function iniciarSesionPrueba(cuenta) {
 async function desactivarCuentaPrueba(db, cuenta) {
   await db.query("UPDATE users SET enabled=false WHERE id=$1 AND email=$2", [cuenta.id, cuenta.email]);
 }
-module.exports = { crearCuentaPrueba, iniciarSesionPrueba, desactivarCuentaPrueba };
+module.exports = { baseUrl, crearCuentaPrueba, iniciarSesionPrueba, desactivarCuentaPrueba };
