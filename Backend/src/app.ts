@@ -1,6 +1,9 @@
 import express from "express";
 import cors from "cors";
 import { prisma } from "./shared/db/connection";
+import servicesRoutes from "./modules/services/services.routes";
+import { errorHandler } from "./shared/middleware/errorHandler.middleware";
+import { notFound } from "./shared/middleware/notFound.middleware";
 
 
 const app = express(); 
@@ -18,5 +21,10 @@ app.get("/api/health", async (req, res) => {
     res.status(503).json({ status: "ERROR", db: "disconnected" });
   }
 });
+
+app.use("/api/services", servicesRoutes);
+
+app.use(notFound);
+app.use(errorHandler);
 
 export default app;

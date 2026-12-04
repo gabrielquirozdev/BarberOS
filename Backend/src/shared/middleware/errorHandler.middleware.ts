@@ -1,17 +1,34 @@
-// errorHandler.middleware.ts — Algo lanzó un error
-//
-// Último middleware de app.ts. Express lo reconoce como error handler porque
-// tiene 4 parámetros: (err, req, res, next). Aunque no uses next, NO se quita.
-//
-// Con Express 5, si un controller async hace throw (o una promesa falla),
-// el error llega acá solo: no hace falta try/catch en cada controller
-//
-// Qué responder según el error:
-//   - ZodError                       → 400 con los campos inválidos
-//   - Prisma P2025 (registro no existe) → 404
-//   - Prisma P2002 (unique duplicado)   → 409 "Ya existe"
-//   - Error propio (ej: AppError con status) → su status y mensaje
-//   - Cualquier otro                 → 500 "Error interno del servidor"
-//
-// En development se puede incluir err.message / stack en la respuesta para
-// depurar; en production NUNCA (filtra detalles internos). Usar env.NODE_ENV.
+import type { ErrorRequestHandler } from "express";
+import { Prisma } from "../../generated/prisma/client";
+import { env } from "../../config/env";
+import { ZodError } from "zod";
+
+export const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
+    if (error instanceof ZodError) {
+        return res.status(400).json({
+            error: "Datos inválidos",
+            issues: error.issues.map(({ path, message }) => ({
+                path: path.join("."),
+                message,
+            })),
+        });
+    }
+
+    if (error instanceof Prisma.PrismaClientKnownRequestError) {
+        if (error.code === "P2025") {
+            return res.status(404).json({ error: "Registro no encontrado" });
+        }
+
+        if (error.code === "P2002") {
+            return res.status(409).json({ error: "Ya existe un registro con esos datos" });
+        }
+    }
+
+    console.error(error);
+    const message =
+        env.NODE_ENV === "development" && error instanceof Error
+            ? error.message
+            : "Error interno del servidor";
+
+    return res.status(500).json({ error: message });
+};
