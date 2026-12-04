@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { fechaReservable } from "../../shared/utils/booking.rules";
 import { fechaLocal, minutoHora, sumarDias } from "../../shared/utils/dates";
 
 const fecha = z.iso.date().refine((valor) => valor >= "2000-01-01" && valor <= "2100-12-31",
@@ -35,8 +36,8 @@ export const esquemaRango = z.strictObject({ from: fecha.optional(), to: fecha.o
   }).refine((valor) => valor.to >= valor.from && valor.to <= sumarDias(valor.from, 30),
     { error: "El rango debe estar ordenado y abarcar como máximo 31 fechas." });
 export const esquemaDisponibilidad = z.strictObject({
-  date: fecha.refine((valor) => valor >= fechaLocal() && valor <= sumarDias(fechaLocal(), 60),
-    { error: "La fecha debe ser hoy o estar dentro de los próximos 60 días." }),
+  date: fecha.refine((valor) => fechaReservable(valor),
+    { error: "La fecha debe ser hoy o estar dentro de los próximos 7 días." }),
   serviceId: z.uuid(),
 });
 const camposBloqueo = {

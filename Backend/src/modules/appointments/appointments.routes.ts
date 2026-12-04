@@ -1,0 +1,17 @@
+import { json, Router } from "express";
+import { autenticar } from "../../shared/middleware/auth.middleware";
+import { requerirRol } from "../../shared/middleware/requireRole.middleware";
+import { manejarErrores } from "../../shared/middleware/errorHandler.middleware";
+import { limiteDisponibilidad } from "../../shared/middleware/appointmentRateLimit.middleware";
+import * as c from "./appointments.controller";
+const rutas = Router();
+rutas.get("/availability", limiteDisponibilidad, c.disponibilidad);
+rutas.get("/me", autenticar, requerirRol("ADMIN", "BARBER"), c.propia);
+rutas.patch("/:id/status", autenticar, requerirRol("ADMIN", "BARBER"), json({ limit: "4kb" }), c.estado);
+rutas.use(autenticar, requerirRol("ADMIN"));
+rutas.get("/", c.listar);
+rutas.get("/:id", c.consultar);
+rutas.post("/", json({ limit: "16kb" }), c.crearManual);
+rutas.post("/:id/cancel", c.cancelarAdmin);
+rutas.use(manejarErrores);
+export default rutas;

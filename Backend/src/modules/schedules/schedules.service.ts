@@ -2,9 +2,9 @@ import { Prisma } from "../../generated/prisma/client";
 import { prisma } from "../../shared/db/connection";
 import { bloquearPerfil, comprobarCuenta } from "../../shared/db/barber-lock";
 import { ErrorDominio } from "../../shared/errors/domain.error";
-import { diaSemana, horaMinuto, instanteLocal, sumarDias, ZONA_BARBERIA } from "../../shared/utils/dates";
-import { filtroBarberoPublico } from "../barbers/barbers.service";
-import { calcularSlots, PASO_MINUTOS } from "./availability";
+import { horaMinuto, instanteLocal, sumarDias, ZONA_BARBERIA } from "../../shared/utils/dates";
+import { consultarDisponibilidadTurnos } from "../appointments/appointments.availability";
+import { comprobarBloqueoSinTurnos, comprobarSemanaConTurnos } from "../../shared/db/appointment-guards";
 import type { CambiosBloqueo, DatosBloqueo, Rango, Semana } from "./schedules.schemas";
 
 function convertirLocal(fecha: string, minuto = 0) {
@@ -48,6 +48,7 @@ export async function configurarSemana(id: string, datos: Semana) {
     if (perfil.scheduleVersion !== datos.version) {
       throw new ErrorDominio("AGENDA_DESACTUALIZADA", 409, "La agenda cambió. Consultala nuevamente antes de guardar.");
     }
+    await comprobarSemanaConTurnos(tx, id, datos.intervals);
     await tx.weeklyWorkInterval.updateMany({ where: { barberId: id, active: true }, data: { active: false } });
     for (const dato of datos.intervals) {
       const clave = { barberId: id, ...dato };
@@ -75,6 +76,7 @@ export async function crearBloqueo(id: string, datos: DatosBloqueo) {
   const tiempos = tiemposBloqueo(datos);
   return prisma.$transaction(async (tx) => {
     const perfil = await bloquearPerfil(tx, id); comprobarCuenta(perfil);
+    await comprobarBloqueoSinTurnos(tx, id, tiempos.startsAt, tiempos.endsAt);
     const bloqueo = await tx.scheduleBlock.create({
       data: { barberId: id, ...tiempos, kind: datos.kind, reason: datos.reason ?? null },
     });
@@ -87,9 +89,11 @@ export async function actualizarBloqueo(id: string, blockId: string, datos: Camb
     const perfil = await bloquearPerfil(tx, id); comprobarCuenta(perfil);
     const anterior = await tx.scheduleBlock.findFirst({ where: { id: blockId, barberId: id, active: true } });
     if (!anterior) throw new ErrorDominio("BLOQUEO_NO_ENCONTRADO", 404, "Bloqueo inexistente o desactivado.");
-    const cambios: Prisma.ScheduleBlockUpdateInput = tiemposBloqueo(datos, anterior);
+    const tiempos = tiemposBloqueo(datos, anterior);
+    const cambios: Prisma.ScheduleBlockUpdateInput = tiempos;
     if (datos.kind !== undefined) cambios.kind = datos.kind;
     if (datos.reason !== undefined) cambios.reason = datos.reason;
+    await comprobarBloqueoSinTurnos(tx, id, tiempos.startsAt, tiempos.endsAt);
     const bloqueo = await tx.scheduleBlock.update({ where: { id: blockId }, data: cambios });
     await tx.barberProfile.update({ where: { id }, data: { scheduleVersion: { increment: 1 } } });
     return bloqueo;
@@ -105,31 +109,14 @@ export async function desactivarBloqueo(id: string, blockId: string) {
   });
 }
 export async function consultarDisponibilidad(id: string, fecha: string, serviceId: string) {
-  return prisma.$transaction(async (tx) => {
-    const perfil = await tx.barberProfile.findFirst({ where: { id, ...filtroBarberoPublico }, select: { id: true } });
-    if (!perfil) throw new ErrorDominio("BARBERO_NO_ENCONTRADO", 404, "Barbero inexistente o desactivado.");
-    const asignacion = await tx.barberService.findFirst({
-      where: { barberId: id, serviceId, active: true, service: { active: true } },
-      select: { service: { select: { durationMin: true } } },
-    });
-    if (!asignacion) throw new ErrorDominio("SERVICIO_NO_DISPONIBLE", 404, "El barbero no ofrece ese servicio activo.");
-    const duracion = asignacion.service.durationMin;
-    if (!Number.isInteger(duracion) || duracion <= 0) {
-      throw new ErrorDominio("DURACION_INVALIDA", 409, "El servicio no tiene una duración válida.");
+  try {
+    const resultado = await consultarDisponibilidadTurnos(fecha, [serviceId], id);
+    return { ...resultado, barberId: id, serviceId, durationMin: resultado.totalDurationMin };
+  } catch (error) {
+    // Mantener el contrato de la consulta pública por barbero anterior.
+    if (error instanceof ErrorDominio && error.codigo === "SERVICIO_NO_DISPONIBLE" && error.estado === 400) {
+      throw new ErrorDominio(error.codigo, 404, "El barbero no ofrece ese servicio activo.");
     }
-    const intervals = await tx.weeklyWorkInterval.findMany({
-      where: { barberId: id, weekday: diaSemana(fecha), active: true },
-      select: { startMinute: true, endMinute: true },
-    });
-    const inicio = convertirLocal(fecha), fin = convertirLocal(sumarDias(fecha, 1));
-    const blocks = await tx.scheduleBlock.findMany({
-      where: { barberId: id, active: true, startsAt: { lt: fin }, endsAt: { gt: inicio } },
-      select: { startsAt: true, endsAt: true },
-    });
-    return {
-      barberId: id, serviceId, date: fecha, timeZone: ZONA_BARBERIA, durationMin: duracion,
-      slotStepMin: PASO_MINUTOS, considersAppointments: false,
-      slots: calcularSlots(fecha, intervals, blocks, duracion),
-    };
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+    throw error;
+  }
 }

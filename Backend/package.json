@@ -15,7 +15,8 @@
     "admin:create": "tsx scripts/create-admin.ts",
     "test:integration": "node --test --test-concurrency=1 tests/*.integration.test.cjs",
     "test:admin-password": "node --import tsx --test tests/admin-password.test.cjs",
-    "test:schedules": "node --import tsx --test tests/schedules.test.cjs"
+    "test:schedules": "node --import tsx --test tests/schedules.test.cjs",
+    "test:appointments": "node --import tsx --test tests/appointments.test.cjs"
   },
   "keywords": [],
   "author": "",

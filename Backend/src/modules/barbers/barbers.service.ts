@@ -2,6 +2,7 @@ import { Prisma } from "../../generated/prisma/client";
 import { prisma } from "../../shared/db/connection";
 import { bloquearPerfil, comprobarCuenta } from "../../shared/db/barber-lock";
 import { ErrorDominio } from "../../shared/errors/domain.error";
+import { comprobarSinTurnosFuturos } from "../../shared/db/appointment-guards";
 import type { DatosActualizarBarbero, DatosCrearBarbero, PaginacionBarberos } from "./barbers.schemas";
 
 export const filtroBarberoPublico = {
@@ -63,6 +64,7 @@ export async function actualizarBarbero(id: string, datos: DatosActualizarBarber
   return prisma.$transaction(async (tx) => {
     const perfil = await bloquearPerfil(tx, id, true);
     if (datos.active !== false) comprobarCuenta(perfil);
+    if (datos.active === false && perfil.active) await comprobarSinTurnosFuturos(tx, id);
     const cambios: Prisma.BarberProfileUpdateInput = {};
     if (datos.displayName !== undefined) cambios.displayName = datos.displayName;
     if (datos.bio !== undefined) cambios.bio = datos.bio;
@@ -74,6 +76,7 @@ export async function actualizarBarbero(id: string, datos: DatosActualizarBarber
 export async function desactivarBarbero(id: string) {
   await prisma.$transaction(async (tx) => {
     await bloquearPerfil(tx, id);
+    await comprobarSinTurnosFuturos(tx, id);
     await tx.barberProfile.update({ where: { id }, data: { active: false } });
   });
 }
