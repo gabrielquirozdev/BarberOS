@@ -1,17 +1,60 @@
-// errorHandler.middleware.ts — Algo lanzó un error
-//
-// Último middleware de app.ts. Express lo reconoce como error handler porque
-// tiene 4 parámetros: (err, req, res, next). Aunque no uses next, NO se quita.
-//
-// Con Express 5, si un controller async hace throw (o una promesa falla),
-// el error llega acá solo: no hace falta try/catch en cada controller
-//
-// Qué responder según el error:
-//   - ZodError                       → 400 con los campos inválidos
-//   - Prisma P2025 (registro no existe) → 404
-//   - Prisma P2002 (unique duplicado)   → 409 "Ya existe"
-//   - Error propio (ej: AppError con status) → su status y mensaje
-//   - Cualquier otro                 → 500 "Error interno del servidor"
-//
-// En development se puede incluir err.message / stack en la respuesta para
-// depurar; en production NUNCA (filtra detalles internos). Usar env.NODE_ENV.
+import type { ErrorRequestHandler } from "express";
+import { ZodError } from "zod";
+import { ErrorAutenticacion } from "../../modules/auth/auth.errors";
+
+// Respuestas comunes a todos los módulos; los errores de dominio se traducen en cada módulo.
+export const manejarErrores: ErrorRequestHandler = (
+  error: unknown, _solicitud, respuesta, siguiente,
+) => {
+  if (respuesta.headersSent) {
+    siguiente(error);
+    return;
+  }
+
+  if (error instanceof ErrorAutenticacion) {
+    if (error.estado === 401) respuesta.set("WWW-Authenticate", "Bearer");
+    respuesta.set("Cache-Control", "no-store").status(error.estado).json({
+      error: { codigo: error.codigo, mensaje: error.message },
+    });
+    return;
+  }
+
+  if (error instanceof ZodError) {
+    respuesta.status(400).json({
+      error: {
+        codigo: "DATOS_INVALIDOS",
+        mensaje: "Los datos enviados no son válidos.",
+        detalles: error.issues.map((problema) => ({
+          campo: problema.path.join("."),
+          mensaje: problema.message,
+        })),
+      },
+    });
+    return;
+  }
+
+  if (error instanceof Error && "type" in error) {
+    if (error.type === "entity.too.large") {
+      respuesta.status(413).json({
+        error: { codigo: "CUERPO_DEMASIADO_GRANDE", mensaje: "El cuerpo de la petición supera el límite permitido." },
+      });
+      return;
+    }
+    if (["entity.parse.failed", "request.aborted", "request.size.invalid"].includes(String(error.type))) {
+      respuesta.status(400).json({
+        error: { codigo: "JSON_INVALIDO", mensaje: "El cuerpo debe contener JSON válido." },
+      });
+      return;
+    }
+    if (["encoding.unsupported", "charset.unsupported"].includes(String(error.type))) {
+      respuesta.status(415).json({
+        error: { codigo: "FORMATO_NO_SOPORTADO", mensaje: "La codificación del cuerpo no está soportada." },
+      });
+      return;
+    }
+  }
+
+  respuesta.status(500).json({
+    error: { codigo: "ERROR_INTERNO", mensaje: "Error interno del servidor." },
+  });
+};

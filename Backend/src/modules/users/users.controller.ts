@@ -1,6 +1,7 @@
 import type { ErrorRequestHandler, Request, Response } from "express";
-import { ZodError } from "zod";
+import { manejarErrores } from "../../shared/middleware/errorHandler.middleware";
 import * as servicioUsuarios from "./users.service";
+import { ErrorAutenticacion } from "../auth/auth.errors";
 import {
   esquemaActualizarUsuario,
   esquemaCrearUsuario,
@@ -36,29 +37,18 @@ export async function actualizarUsuario(solicitud: Request, respuesta: Response)
 
 export async function desactivarUsuario(solicitud: Request, respuesta: Response) {
   const { id } = esquemaIdUsuario.parse(solicitud.params, opcionesValidacion);
+  if (solicitud.user?.id === id) {
+    throw new ErrorAutenticacion("AUTODESACTIVACION_NO_PERMITIDA", 409, "No podés desactivar tu propia cuenta.");
+  }
   await servicioUsuarios.desactivarUsuario(id);
   respuesta.status(204).end();
 }
 
 export const manejarErroresUsuarios: ErrorRequestHandler = (
-  error: unknown, _solicitud, respuesta, siguiente,
+  error: unknown, solicitud, respuesta, siguiente,
 ) => {
   if (respuesta.headersSent) {
     siguiente(error);
-    return;
-  }
-
-  if (error instanceof ZodError) {
-    respuesta.status(400).json({
-      error: {
-        codigo: "DATOS_INVALIDOS",
-        mensaje: "Los datos enviados no son válidos.",
-        detalles: error.issues.map((problema) => ({
-          campo: problema.path.join("."),
-          mensaje: problema.message,
-        })),
-      },
-    });
     return;
   }
 
@@ -70,28 +60,5 @@ export const manejarErroresUsuarios: ErrorRequestHandler = (
     return;
   }
 
-  if (error instanceof Error && "type" in error) {
-    if (error.type === "entity.too.large") {
-      respuesta.status(413).json({
-        error: { codigo: "CUERPO_DEMASIADO_GRANDE", mensaje: "El cuerpo de la petición supera el límite permitido." },
-      });
-      return;
-    }
-    if (["entity.parse.failed", "request.aborted", "request.size.invalid"].includes(String(error.type))) {
-      respuesta.status(400).json({
-        error: { codigo: "JSON_INVALIDO", mensaje: "El cuerpo debe contener JSON válido." },
-      });
-      return;
-    }
-    if (["encoding.unsupported", "charset.unsupported"].includes(String(error.type))) {
-      respuesta.status(415).json({
-        error: { codigo: "FORMATO_NO_SOPORTADO", mensaje: "La codificación del cuerpo no está soportada." },
-      });
-      return;
-    }
-  }
-
-  respuesta.status(500).json({
-    error: { codigo: "ERROR_INTERNO", mensaje: "Error interno del servidor." },
-  });
+  manejarErrores(error, solicitud, respuesta, siguiente);
 };
