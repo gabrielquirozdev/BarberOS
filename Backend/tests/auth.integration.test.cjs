@@ -5,7 +5,7 @@ const { spawnSync } = require("node:child_process");
 const { Client } = require("pg");
 const jwt = require("jsonwebtoken");
 require("dotenv").config({ quiet: true });
-const { crearCuentaPrueba, desactivarCuentaPrueba } = require("./helpers/auth-fixtures.cjs");
+const { baseUrl, crearCuentaPrueba, desactivarCuentaPrueba } = require("./helpers/auth-fixtures.cjs");
 
 test("JWT, permisos, límites e inicialización administrativa",
   { skip: process.env.BARBEROS_INTEGRATION !== "1", timeout: 90_000 },
@@ -14,7 +14,7 @@ test("JWT, permisos, límites e inicialización administrativa",
     assert.equal(url.pathname, "/barberos");
     assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(url.hostname));
     const db = new Client({ connectionString: process.env.DATABASE_URL, connectionTimeoutMillis: 5000 });
-    const base = "http://127.0.0.1:3000";
+    const base = baseUrl;
     const clave = Buffer.from(process.env.JWT_SECRET, "base64");
     const issuer = process.env.JWT_ISSUER || "barberos-api";
     const audience = process.env.JWT_AUDIENCE || "barberos-admin";

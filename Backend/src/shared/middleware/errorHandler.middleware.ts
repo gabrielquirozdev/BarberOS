@@ -1,5 +1,6 @@
 import type { ErrorRequestHandler } from "express";
 import { ZodError } from "zod";
+import { ErrorDominio } from "../errors/domain.error";
 import { ErrorAutenticacion } from "../../modules/auth/auth.errors";
 
 // Respuestas comunes a todos los módulos; los errores de dominio se traducen en cada módulo.
@@ -16,6 +17,11 @@ export const manejarErrores: ErrorRequestHandler = (
     respuesta.set("Cache-Control", "no-store").status(error.estado).json({
       error: { codigo: error.codigo, mensaje: error.message },
     });
+    return;
+  }
+
+  if (error instanceof ErrorDominio) {
+    respuesta.status(error.estado).json({ error: { codigo: error.codigo, mensaje: error.message } });
     return;
   }
 
