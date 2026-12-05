@@ -49,7 +49,7 @@ cubrir un día completo o vacaciones. Eso no crea disponibilidad fuera de la jor
 El rango de consulta abarca como máximo 31 fechas; si se omite, comienza hoy.
 No se admiten intervalos semanales que crucen medianoche: dividirlos entre ambos días.
 Se admite 24:00 únicamente como cierre.
-La ventana de disponibilidad es hoy y los próximos 60 días.
+La ventana de disponibilidad es hoy y los próximos 7 días (actualizada en fase 5).
 
 ## Agenda propia (ADMIN o BARBER)
 
@@ -75,9 +75,9 @@ Un servicio debe caber completo dentro de la jornada y no atravesar ningún bloq
 Los intervalos son [inicio, fin): se permite comenzar exactamente cuando termina un bloqueo.
 Hoy se excluyen inicios pasados. Perfil, cuenta, asignación y servicio deben estar activos.
 
-La respuesta indica considersAppointments=false: todavía NO consulta reservas.
-La fase 5 deberá descontar turnos y validar nuevamente al confirmar una reserva.
-No utilizar esta respuesta como garantía de un cupo confirmado.
+Desde la fase 5 la respuesta indica considersAppointments=true y descuenta turnos RESERVED.
+El motor revalida jornada, bloqueos y turnos dentro de la transacción de confirmación.
+Una consulta de disponibilidad no garantiza un cupo confirmado; ver docs/appointments.md.
 
 ## Verificación
 

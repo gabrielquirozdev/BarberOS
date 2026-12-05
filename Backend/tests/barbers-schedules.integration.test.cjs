@@ -132,7 +132,7 @@ test("Barberos, jornadas, bloqueos, concurrencia y disponibilidad",
       agenda = await http("Restaurar jornada de prueba", "PUT", pathSemana, { version: agenda.version, intervals }, 200);
       let slots = await http("Disponibilidad pública partida", "GET", availability(perfil.id, corte.id), undefined, 200, null, true);
       assert.equal(slots.slots.length, 30);
-      assert.equal(slots.considersAppointments, false);
+      assert.equal(slots.considersAppointments, true);
       assert.equal(slots.slots[0].startsAt, instanteLocal(fecha, 540).toISOString());
       assert.ok(slots.slots.every((s) => new Date(s.endsAt) - new Date(s.startsAt) === 30 * 60000));
       const dayOff = await http("Día libre semanal", "GET", availability(perfil.id, corte.id, sumarDias(fecha, 1)), undefined, 200, null, true);
