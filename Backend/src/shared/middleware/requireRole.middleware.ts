@@ -1,16 +1,13 @@
-// requireRole.middleware.ts — ¿Tiene permiso para esto?
-//
-// Va DESPUÉS de authMiddleware (usa req.user.role). Es una
-// función que recibe los roles permitidos y devuelve el middleware.
-//
-// Roles tentativos para BarberOS: "admin" (dueño), "barber", "client".
-//
-// Respuestas:
-//   - Sin req.user            → 401 "No autenticado"
-//   - Rol no está en la lista → 403 "Sin permisos"
-//   - OK                      → next()
-//
-// Uso:
-//   router.delete("/:id", authMiddleware, requireRole("admin"), handler);
-//   router.get("/agenda", authMiddleware, requireRole(["admin", "barber"]), handler);
-//
+import type { RequestHandler } from "express";
+import { ErrorAutenticacion, sesionInvalida } from "../../modules/auth/auth.errors";
+import type { Rol } from "../../modules/auth/auth.schemas";
+
+export function requerirRol(...roles: Rol[]): RequestHandler {
+  return (solicitud, _respuesta, siguiente) => {
+    if (!solicitud.user) throw sesionInvalida();
+    if (!roles.includes(solicitud.user.role.name)) {
+      throw new ErrorAutenticacion("SIN_PERMISOS", 403, "No tenés permisos para esta operación.");
+    }
+    siguiente();
+  };
+}

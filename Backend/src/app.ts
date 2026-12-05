@@ -1,7 +1,7 @@
 import express from "express";
 import cors from "cors";
 import { prisma } from "./shared/db/connection";
-import { env } from "./config/env";
+import rutasAutenticacion from "./modules/auth/auth.routes";
 import rutasUsuarios from "./modules/users/users.routes";
 import rutasServicios from "./modules/services/services.routes";
 
@@ -12,11 +12,9 @@ const app = express();
 // app.use(cors({origin: "http://localhost:5173"})); // Vite local en 5173
 // app.use(express.json());
 
-// Temporal: requiere autenticación y autorización antes de habilitarse fuera de desarrollo local.
-if (env.NODE_ENV === "development") {
-  app.use("/api/users", rutasUsuarios);
-  app.use("/api/services", rutasServicios);
-}
+app.use("/api/auth", rutasAutenticacion);
+app.use("/api/users", rutasUsuarios);
+app.use("/api/services", rutasServicios);
 
 // Health check endpoint
 app.get("/api/health", async (req, res) => {
