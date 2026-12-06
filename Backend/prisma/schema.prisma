@@ -41,6 +41,9 @@ model User {
   roleId String @map("role_id") @db.Uuid
   role   Role   @relation(fields: [roleId], references: [id], onDelete: Restrict)
 
+  barberProfile BarberProfile?
+  createdAppointments Appointment[]
+
   @@index([roleId])
   @@map("users")
 }
@@ -55,6 +58,158 @@ model Service {
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
+  barbers BarberService[]
+  appointmentItems AppointmentService[]
+
   @@map("services")
 }
 
+
+enum ScheduleBlockKind {
+  BREAK
+  TIME_OFF
+  UNAVAILABLE
+}
+
+model BarberProfile {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  userId          String   @unique @map("user_id") @db.Uuid
+  displayName     String   @map("display_name") @db.VarChar(100)
+  bio             String?  @db.VarChar(500)
+  active          Boolean  @default(true)
+  scheduleVersion Int      @default(0) @map("schedule_version")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user      User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
+  services  BarberService[]
+  intervals WeeklyWorkInterval[]
+  blocks    ScheduleBlock[]
+  appointments Appointment[]
+
+  @@index([active])
+  @@map("barber_profiles")
+}
+
+model BarberService {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  barberId  String   @map("barber_id") @db.Uuid
+  serviceId String   @map("service_id") @db.Uuid
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  barber  BarberProfile @relation(fields: [barberId], references: [id], onDelete: Restrict)
+  service Service       @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+
+  @@unique([barberId, serviceId])
+  @@index([barberId, active])
+  @@index([serviceId])
+  @@map("barber_services")
+}
+
+model WeeklyWorkInterval {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  barberId    String   @map("barber_id") @db.Uuid
+  weekday     Int
+  startMinute Int      @map("start_minute")
+  endMinute   Int      @map("end_minute")
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  barber BarberProfile @relation(fields: [barberId], references: [id], onDelete: Restrict)
+
+  @@unique([barberId, weekday, startMinute, endMinute])
+  @@index([barberId, weekday, active])
+  @@map("weekly_work_intervals")
+}
+
+model ScheduleBlock {
+  id        String            @id @default(uuid(7)) @db.Uuid
+  barberId  String            @map("barber_id") @db.Uuid
+  startsAt  DateTime          @map("starts_at") @db.Timestamptz(3)
+  endsAt    DateTime          @map("ends_at") @db.Timestamptz(3)
+  kind      ScheduleBlockKind
+  reason    String?           @db.VarChar(500)
+  active    Boolean           @default(true)
+  createdAt DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  barber BarberProfile @relation(fields: [barberId], references: [id], onDelete: Restrict)
+
+  @@index([barberId, active, startsAt, endsAt])
+  @@map("schedule_blocks")
+}
+
+enum AppointmentStatus {
+  RESERVED
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+model Appointment {
+  id                    String            @id @default(uuid(7)) @db.Uuid
+  clientName            String            @map("client_name") @db.VarChar(100)
+  clientPhone           String            @map("client_phone") @db.VarChar(20)
+  notes                 String?           @db.VarChar(500)
+  barberId              String            @map("barber_id") @db.Uuid
+  createdByUserId       String?           @map("created_by_user_id") @db.Uuid
+  startsAt              DateTime          @map("starts_at") @db.Timestamptz(3)
+  endsAt                DateTime          @map("ends_at") @db.Timestamptz(3)
+  totalDurationMin      Int               @map("total_duration_min")
+  totalPrice            Decimal           @map("total_price") @db.Decimal(12, 2)
+  status                AppointmentStatus @default(RESERVED)
+  requestKeyHash        String            @unique @map("request_key_hash") @db.VarChar(64)
+  requestPayloadHash    String            @map("request_payload_hash") @db.VarChar(64)
+  managementExpiresAt   DateTime          @map("management_expires_at") @db.Timestamptz(3)
+  cancelledAt           DateTime?         @map("cancelled_at") @db.Timestamptz(3)
+  statusChangedAt       DateTime?         @map("status_changed_at") @db.Timestamptz(3)
+  createdAt             DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  barber    BarberProfile            @relation(fields: [barberId], references: [id], onDelete: Restrict)
+  createdBy User?                    @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+  services  AppointmentService[]
+  accesses  AppointmentAccessToken[]
+
+  @@index([barberId, startsAt])
+  @@index([status, startsAt])
+  @@index([createdByUserId])
+  @@map("appointments")
+}
+
+model AppointmentService {
+  id                String   @id @default(uuid(7)) @db.Uuid
+  appointmentId     String   @map("appointment_id") @db.Uuid
+  serviceId         String   @map("service_id") @db.Uuid
+  position          Int
+  nameSnapshot      String   @map("name_snapshot") @db.VarChar(100)
+  priceSnapshot     Decimal  @map("price_snapshot") @db.Decimal(10, 2)
+  durationSnapshot  Int      @map("duration_snapshot")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
+  service     Service     @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+
+  @@unique([appointmentId, serviceId])
+  @@unique([appointmentId, position])
+  @@index([serviceId])
+  @@map("appointment_services")
+}
+
+model AppointmentAccessToken {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  appointmentId String   @map("appointment_id") @db.Uuid
+  tokenHash     String   @unique @map("token_hash") @db.VarChar(64)
+  expiresAt     DateTime @map("expires_at") @db.Timestamptz(3)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
+
+  @@index([appointmentId, expiresAt])
+  @@map("appointment_access_tokens")
+}

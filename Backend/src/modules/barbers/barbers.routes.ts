@@ -1,0 +1,18 @@
+import { json, Router } from "express";
+import { autenticar } from "../../shared/middleware/auth.middleware";
+import { requerirRol } from "../../shared/middleware/requireRole.middleware";
+import { manejarErrores } from "../../shared/middleware/errorHandler.middleware";
+import * as c from "./barbers.controller";
+const rutas = Router();
+rutas.get("/admin", autenticar, requerirRol("ADMIN"), c.listarAdministrativos);
+rutas.get("/admin/:id", autenticar, requerirRol("ADMIN"), c.consultarAdministrativo);
+rutas.get("/", c.listar);
+rutas.get("/:id/services", c.servicios);
+rutas.get("/:id", c.consultar);
+rutas.use(autenticar, requerirRol("ADMIN"), json({ limit: "16kb" }));
+rutas.post("/", c.crear);
+rutas.patch("/:id", c.actualizar);
+rutas.delete("/:id", c.desactivar);
+rutas.put("/:id/services", c.asignar);
+rutas.use(manejarErrores);
+export default rutas;
